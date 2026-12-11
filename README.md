@@ -5,8 +5,14 @@ Bytes (0..255) and the text naming them: hex (lower case), base 64 (RFC
 inverse of encoding: `probe/Radix.bend` checks the round trip on every byte
 and on every tail length, and RFC 4648's examples: "radix ok".
 
+`rx.unb64` reads either alphabet, padded or not. `rx.unb64.strict` reads
+what base64-bytestring's `decode` (1.2.1.0) reads, and refuses the rest:
+RFC 4648's alphabet only, padded to a multiple of 4, `=` only at the end,
+and a canonical encoding (the bits padding leaves over are zero: `Zh==`
+is refused). The probe checks it on every tail and on what it refuses.
+
 The encoders (`rx.hex`, `rx.b64`) and the decoders (`rx.unhex`,
-`rx.unb64`) are loops, so a page can run them in a browser on a phone's
+`rx.unb64`, `rx.unb64.strict`) are loops, so a page can run them in a browser on a phone's
 small stack: the probe's `report()` encodes 300 000 bytes both ways and
 reads them back (and 299 999, padded) as JavaScript on a 256 KB stack
 ("long ok").

@@ -167,3 +167,37 @@ def rx.unb64.go(s: String, +ok: Bool, out: List<&2, U32>) -> Maybe<&2, List<&2, 
 # base 64 read back (padded or not)
 def rx.unb64(s: String) -> Maybe<&2, List<&2, U32>>:
   rx.unb64.go(s, True{}, [])
+
+# base64-bytestring's `decode` (1.2.1.0, Data.ByteString.Base64): RFC
+# 4648's alphabet only (no URL-safe "-" or "_"), the length a multiple of
+# 4, "=" only as the last one or two characters, and the bits that padding
+# leaves over all zero (a canonical encoding: "Zh==" is refused, "Zg==" is
+# "f"). "" reads as no bytes. None for anything else.
+
+# a base-64 character's value in RFC 4648's alphabet only (64: none)
+def rx.std(+c: U32) -> U32:
+  Bool.pick(U32, U32.is_eq(c, 45) || U32.is_eq(c, 95), 64, rx.val(c))
+
+def rx.std2(+a: U32, +b: U32) -> Bool:
+  Bool.not(U32.is_eq(rx.std(a), 64) || U32.is_eq(rx.std(b), 64))
+
+def rx.std3(+a: U32, +b: U32, +c: U32) -> Bool:
+  rx.std2(a, b) && Bool.not(U32.is_eq(rx.std(c), 64))
+
+# the bytes so far are out, reversed; ok while each group has been one: a
+# loop, as the others
+def rx.unb64.strict.go(s: String, +ok: Bool, out: List<&2, U32>) -> Maybe<&2, List<&2, U32>>:
+  match s:
+    case SNil{}:
+      rx.dec.end(ok, out)
+    case SCon{Chr{+a}, SCon{Chr{+b}, SCon{Chr{61}, SCon{Chr{61}, SNil{}}}}}:
+      rx.dec.end(ok && (rx.std2(a, b) && U32.is_eq(U32.and(rx.std(b), 15), 0)), U32.shrn(rx.n4(rx.std(a), rx.std(b), 0, 0), 16n) <> out)
+    case SCon{Chr{+a}, SCon{Chr{+b}, SCon{Chr{+c}, SCon{Chr{61}, SNil{}}}}}:
+      rx.dec.end(ok && (rx.std3(a, b, c) && U32.is_eq(U32.and(rx.std(c), 3), 0)), rx.onto(List.take(&2, U32, rx.bytes3(rx.n4(rx.std(a), rx.std(b), rx.std(c), 0)), 2n), out))
+    case SCon{Chr{+a}, SCon{Chr{+b}, SCon{Chr{+c}, SCon{Chr{+d}, t}}}}:
+      rx.unb64.strict.go(t, ok && (rx.std3(a, b, c) && Bool.not(U32.is_eq(rx.std(d), 64))), rx.onto(rx.bytes3(rx.n4(rx.std(a), rx.std(b), rx.std(c), rx.std(d))), out))
+    case x:
+      None{}
+
+def rx.unb64.strict(s: String) -> Maybe<&2, List<&2, U32>>:
+  rx.unb64.strict.go(s, True{}, [])

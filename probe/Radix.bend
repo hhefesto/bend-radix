@@ -2,8 +2,8 @@ import Base
 import ../Radix.bend as R
 
 # Radix's round trips on every byte (alone and in threes, so each of base
-# 64's tails is met) and RFC 4648's examples; prints "radix ok" or what
-# failed.
+# 64's tails is met), RFC 4648's examples, and what the strict decoder
+# refuses; prints "radix ok" or what failed.
 
 def rp.bytes(+n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -86,11 +86,44 @@ def rp.long() -> Bool:
     && (rp.same.of(bs, R.rx.unhex(R.rx.hex(bs))) && (rp.same.of(bs, R.rx.unb64(R.rx.b64(True{}, False{}, bs)))
     && rp.same.of(odd, R.rx.unb64(R.rx.b64(False{}, True{}, odd))))))
 
+
+# rx.unb64.strict: what base64-bytestring's `decode` reads back (padded
+# encodings, every tail) and what it refuses
+def rp.none(m: Maybe<&2, List<&2, U32>>) -> Bool:
+  match m:
+    case None{}:
+      True{}
+    case Some{x}:
+      False{}
+
+def rp.strict.round(+bs: List<&2, U32>) -> Bool:
+  rp.back(bs, R.rx.unb64.strict(R.rx.b64(False{}, True{}, bs)))
+
+def rp.strict.all(bs: List<&2, U32>) -> Bool:
+  match bs:
+    case Nil{}:
+      True{}
+    case Con{+a, +t}:
+      rp.strict.round([a]) && (rp.strict.round(List.take(&2, U32, a <> t, 2n)) && (rp.strict.round(List.take(&2, U32, a <> t, 3n)) && rp.strict.all(t)))
+
+
+# every text refused
+def rp.refused(ss: List<&2, String>) -> Bool:
+  match ss:
+    case Nil{}:
+      True{}
+    case Con{s, t}:
+      rp.none(R.rx.unb64.strict(s)) && rp.refused(t)
+
+def rp.strict() -> Bool:
+  rp.strict.all(rp.bytes(255n, [])) && (rp.back([], R.rx.unb64.strict("")) && (rp.back([102], R.rx.unb64.strict("Zg==")) && (rp.back([251, 255, 191], R.rx.unb64.strict("+/+/"))
+    && rp.refused(["Zg", "Zm8", "Zh==", "Zm9=", "Zg=a", "Z===", "Zm9v\n", "Zm-v", "Zm_v", "Zg==Zg==", "Z", "=Zg="]))))
+
 def report() -> String:
   Bool.pick(String, rp.long(), "long ok", "long WRONG")
 
 def main() -> String:
   Bool.pick(String, rp.all(rp.bytes(255n, [])) && rp.round(rp.bytes(255n, []))
     && (rp.rfc("", "") && (rp.rfc("f", "Zg==") && (rp.rfc("fo", "Zm8=") && (rp.rfc("foo", "Zm9v") && (rp.rfc("foob", "Zm9vYg==")
-    && (rp.rfc("fooba", "Zm9vYmE=") && rp.rfc("foobar", "Zm9vYmFy"))))))),
+    && (rp.rfc("fooba", "Zm9vYmE=") && rp.rfc("foobar", "Zm9vYmFy")))))) && rp.strict()),
     "radix ok", "radix WRONG")
