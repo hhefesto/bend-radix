@@ -44,23 +44,36 @@ def rx.hexv.at(a: Bool, b: Bool, c2: Bool, d: Bool, e: Bool, f: Bool, +c: U32) -
 def rx.hexv(+c: U32) -> U32:
   rx.hexv.at(U32.is_lt(c, 48), U32.is_lt(c, 58), U32.is_lt(c, 65), U32.is_lt(c, 71), U32.is_lt(c, 97), U32.is_lt(c, 103), c)
 
-def rx.unhex.at(bad: Bool, +v: U32, more: Maybe<&2, List<&2, U32>>) -> Maybe<&2, List<&2, U32>>:
-  match bad more:
-    case True{} x:
-      None{}
-    case False{} None{}:
-      None{}
-    case False{} Some{bs}:
-      Some{v <> bs}
+# bytes put before acc, the last first (a loop)
+def rx.onto(bs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
+  match bs:
+    case Nil{}:
+      acc
+    case Con{+b, t}:
+      rx.onto(t, b <> acc)
 
-def rx.unhex(s: String) -> Maybe<&2, List<&2, U32>>:
+# what a decoder read: its bytes (out has them reversed), if every
+# character was one
+def rx.dec.end(ok: Bool, out: List<&2, U32>) -> Maybe<&2, List<&2, U32>>:
+  match ok:
+    case True{}:
+      Some{rx.onto(out, [])}
+    case False{}:
+      None{}
+
+# the bytes so far are out, reversed; ok while each digit has been one: a
+# loop, so any length fits a small stack (a phone's browser's)
+def rx.unhex.go(s: String, +ok: Bool, out: List<&2, U32>) -> Maybe<&2, List<&2, U32>>:
   match s:
     case SNil{}:
-      Some{[]}
+      rx.dec.end(ok, out)
     case SCon{Chr{+a}, SCon{Chr{+b}, t}}:
-      rx.unhex.at(U32.is_eq(rx.hexv(a), 16) || U32.is_eq(rx.hexv(b), 16), (rx.hexv(a) * 16 + rx.hexv(b) : U32), rx.unhex(t))
+      rx.unhex.go(t, ok && Bool.not(U32.is_eq(rx.hexv(a), 16) || U32.is_eq(rx.hexv(b), 16)), (rx.hexv(a) * 16 + rx.hexv(b) : U32) <> out)
     case x:
       None{}
+
+def rx.unhex(s: String) -> Maybe<&2, List<&2, U32>>:
+  rx.unhex.go(s, True{}, [])
 
 # Base 64
 # -------
@@ -120,38 +133,37 @@ def rx.val(+c: U32) -> U32:
   rx.val.at(U32.is_ge(c, 65) && U32.is_le(c, 90), U32.is_ge(c, 97) && U32.is_le(c, 122), U32.is_ge(c, 48) && U32.is_le(c, 57),
     U32.is_eq(c, 43) || U32.is_eq(c, 45), U32.is_eq(c, 47) || U32.is_eq(c, 95), c)
 
-def rx.dec.out(bad: Bool, out: List<&2, U32>, more: Maybe<&2, List<&2, U32>>) -> Maybe<&2, List<&2, U32>>:
-  match bad more:
-    case True{} x:
-      None{}
-    case False{} None{}:
-      None{}
-    case False{} Some{bs}:
-      Some{List.append(&2, U32, out, bs)}
-
 def rx.n4(+a: U32, +b: U32, +c: U32, +d: U32) -> U32:
   (U32.shln(a, 18n) + U32.shln(b, 12n) + U32.shln(c, 6n) + d : U32)
 
 def rx.bytes3(+n: U32) -> List<&2, U32>:
   [U32.shrn(n, 16n), U32.and(U32.shrn(n, 8n), 255), U32.and(n, 255)]
 
-# base 64 read back (padded or not)
-def rx.unb64(s: String) -> Maybe<&2, List<&2, U32>>:
+def rx.ok2(+a: U32, +b: U32) -> Bool:
+  Bool.not(U32.is_eq(rx.val(a), 64) || U32.is_eq(rx.val(b), 64))
+
+def rx.ok3(+a: U32, +b: U32, +c: U32) -> Bool:
+  rx.ok2(a, b) && Bool.not(U32.is_eq(rx.val(c), 64))
+
+# the bytes so far are out, reversed; ok while each character has been
+# one: a loop, so any length fits a small stack (a phone's browser's)
+def rx.unb64.go(s: String, +ok: Bool, out: List<&2, U32>) -> Maybe<&2, List<&2, U32>>:
   match s:
     case SNil{}:
-      Some{[]}
+      rx.dec.end(ok, out)
     case SCon{Chr{+a}, SCon{Chr{+b}, SNil{}}}:
-      rx.dec.out(U32.is_eq(rx.val(a), 64) || U32.is_eq(rx.val(b), 64), [U32.shrn(rx.n4(rx.val(a), rx.val(b), 0, 0), 16n)], Some{[]})
+      rx.dec.end(ok && rx.ok2(a, b), U32.shrn(rx.n4(rx.val(a), rx.val(b), 0, 0), 16n) <> out)
     case SCon{Chr{+a}, SCon{Chr{+b}, SCon{Chr{61}, SCon{Chr{61}, SNil{}}}}}:
-      rx.dec.out(U32.is_eq(rx.val(a), 64) || U32.is_eq(rx.val(b), 64), [U32.shrn(rx.n4(rx.val(a), rx.val(b), 0, 0), 16n)], Some{[]})
+      rx.dec.end(ok && rx.ok2(a, b), U32.shrn(rx.n4(rx.val(a), rx.val(b), 0, 0), 16n) <> out)
     case SCon{Chr{+a}, SCon{Chr{+b}, SCon{Chr{+c}, SNil{}}}}:
-      rx.dec.out(U32.is_eq(rx.val(a), 64) || (U32.is_eq(rx.val(b), 64) || U32.is_eq(rx.val(c), 64)),
-        List.take(&2, U32, rx.bytes3(rx.n4(rx.val(a), rx.val(b), rx.val(c), 0)), 2n), Some{[]})
+      rx.dec.end(ok && rx.ok3(a, b, c), rx.onto(List.take(&2, U32, rx.bytes3(rx.n4(rx.val(a), rx.val(b), rx.val(c), 0)), 2n), out))
     case SCon{Chr{+a}, SCon{Chr{+b}, SCon{Chr{+c}, SCon{Chr{61}, SNil{}}}}}:
-      rx.dec.out(U32.is_eq(rx.val(a), 64) || (U32.is_eq(rx.val(b), 64) || U32.is_eq(rx.val(c), 64)),
-        List.take(&2, U32, rx.bytes3(rx.n4(rx.val(a), rx.val(b), rx.val(c), 0)), 2n), Some{[]})
+      rx.dec.end(ok && rx.ok3(a, b, c), rx.onto(List.take(&2, U32, rx.bytes3(rx.n4(rx.val(a), rx.val(b), rx.val(c), 0)), 2n), out))
     case SCon{Chr{+a}, SCon{Chr{+b}, SCon{Chr{+c}, SCon{Chr{+d}, t}}}}:
-      rx.dec.out(U32.is_eq(rx.val(a), 64) || (U32.is_eq(rx.val(b), 64) || (U32.is_eq(rx.val(c), 64) || U32.is_eq(rx.val(d), 64))),
-        rx.bytes3(rx.n4(rx.val(a), rx.val(b), rx.val(c), rx.val(d))), rx.unb64(t))
+      rx.unb64.go(t, ok && (rx.ok3(a, b, c) && Bool.not(U32.is_eq(rx.val(d), 64))), rx.onto(rx.bytes3(rx.n4(rx.val(a), rx.val(b), rx.val(c), rx.val(d))), out))
     case x:
       None{}
+
+# base 64 read back (padded or not)
+def rx.unb64(s: String) -> Maybe<&2, List<&2, U32>>:
+  rx.unb64.go(s, True{}, [])

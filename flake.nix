@@ -41,8 +41,9 @@
 
       checks.${system} = {
         # the round trips and RFC 4648's examples (probe/Radix.bend), then
-        # the encoders on 300 000 bytes as JavaScript on a 256 KB stack (a
-        # page runs them in a browser: an iPhone's stack is small)
+        # the encoders on 300 000 bytes, and the decoders reading them back,
+        # as JavaScript on a 256 KB stack (a page runs them in a browser:
+        # an iPhone's stack is small)
         probe = inSource "probe" [ pkgs.nodejs ] ''
           bend probe/Radix.bend | tee probe.log
           grep -qx '"radix ok"' probe.log

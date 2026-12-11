@@ -58,11 +58,33 @@ def rp.many(+n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
     case 1n+p:
       rp.many(p, U32.and(U32.from_nat(p), 255) <> acc)
 
+# whether two byte lists are the same (a loop)
+def rp.same(a: List<&2, U32>, b: List<&2, U32>, +ok: Bool) -> Bool:
+  match a b:
+    case Nil{} Nil{}:
+      ok
+    case Con{+x, xs} Con{+y, ys}:
+      rp.same(xs, ys, ok && U32.is_eq(x, y))
+    case x y:
+      False{}
+
+def rp.same.of(+bs: List<&2, U32>, m: Maybe<&2, List<&2, U32>>) -> Bool:
+  match m:
+    case None{}:
+      False{}
+    case Some{cs}:
+      rp.same(bs, cs, True{})
+
 # the encoders on 300 000 bytes, by length (2 digits a byte; 4 characters
-# each 3): a page runs them in a browser, on a phone's small stack
+# each 3), and the decoders reading them back: a page runs them in a
+# browser, on a phone's small stack
 def rp.long() -> Bool:
-  U32.is_eq(U32.from_nat(String.length(R.rx.hex(rp.many(300000n, [])))), 600000)
-    && U32.is_eq(U32.from_nat(String.length(R.rx.b64(False{}, True{}, rp.many(300000n, [])))), 400000)
+  +bs = rp.many(300000n, [])
+  +odd = rp.many(299999n, [])
+  U32.is_eq(U32.from_nat(String.length(R.rx.hex(bs))), 600000)
+    && (U32.is_eq(U32.from_nat(String.length(R.rx.b64(False{}, True{}, bs))), 400000)
+    && (rp.same.of(bs, R.rx.unhex(R.rx.hex(bs))) && (rp.same.of(bs, R.rx.unb64(R.rx.b64(True{}, False{}, bs)))
+    && rp.same.of(odd, R.rx.unb64(R.rx.b64(False{}, True{}, odd))))))
 
 def report() -> String:
   Bool.pick(String, rp.long(), "long ok", "long WRONG")
