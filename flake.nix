@@ -40,6 +40,17 @@
       '';
 
       checks.${system} = {
+        # the round trips and RFC 4648's examples (probe/Radix.bend), then
+        # the encoders on 300 000 bytes as JavaScript on a 256 KB stack (a
+        # page runs them in a browser: an iPhone's stack is small)
+        probe = inSource "probe" [ pkgs.nodejs ] ''
+          bend probe/Radix.bend | tee probe.log
+          grep -qx '"radix ok"' probe.log
+          bend probe/Radix.bend -o radix.mjs > /dev/null
+          js=$(node --stack-size=256 -e 'import(process.argv[1]).then((m) => console.log(m.default.report()))' "$PWD/radix.mjs")
+          echo "js (256 KB stack): $js"
+          [ "$js" = "long ok" ]
+        '';
         modules = inSource "modules" [ ] (lib.concatMapStrings (m: ''
           echo "== ${m}"
           bend ${m}.bend --check-only 2>&1 | tee m.log

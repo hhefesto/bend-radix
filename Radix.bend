@@ -17,12 +17,17 @@ import Base
 def rx.nib(+n: U32) -> U32:
   Bool.pick(U32, U32.is_lt(n, 10), (n + 48 : U32), (n + 87 : U32))
 
-def rx.hex(bs: List<&2, U32>) -> String:
+# the digits so far are out, reversed: a loop, so any length fits a small
+# stack (a phone's browser's)
+def rx.hex.go(bs: List<&2, U32>, out: String) -> String:
   match bs:
     case Nil{}:
-      ""
+      String.reverse(out)
     case Con{+b, t}:
-      SCon{Chr{rx.nib(U32.shrn(b, 4n))}, SCon{Chr{rx.nib(U32.and(b, 15))}, rx.hex(t)}}
+      rx.hex.go(t, SCon{Chr{rx.nib(U32.and(b, 15))}, SCon{Chr{rx.nib(U32.shrn(b, 4n))}, out}})
+
+def rx.hex(bs: List<&2, U32>) -> String:
+  rx.hex.go(bs, "")
 
 def rx.hexv.at(a: Bool, b: Bool, c2: Bool, d: Bool, e: Bool, f: Bool, +c: U32) -> U32:
   match a b c2 d e f:
@@ -76,19 +81,24 @@ def rx.pad(+pad: Bool, +k: Nat, out: String) -> String:
     case False{}:
       out
 
-# bytes in base 64: url, the URL-safe alphabet; pad, "=" to a multiple of 4
-def rx.b64(+url: Bool, +pad: Bool, bs: List<&2, U32>) -> String:
+# the characters so far are out, reversed ("=" reads the same both ways):
+# a loop, so any length fits a small stack (a phone's browser's)
+def rx.b64.go(+url: Bool, +pad: Bool, bs: List<&2, U32>, out: String) -> String:
   match bs:
     case Nil{}:
-      ""
+      String.reverse(out)
     case Con{+a, Nil{}}:
-      rx.c6(url, U32.shln(a, 16n), 18n, rx.c6(url, U32.shln(a, 16n), 12n, rx.pad(pad, 2n, "")))
+      String.reverse(rx.pad(pad, 2n, rx.c6(url, U32.shln(a, 16n), 12n, rx.c6(url, U32.shln(a, 16n), 18n, out))))
     case Con{+a, Con{+b, Nil{}}}:
-      rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) : U32), 18n, rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) : U32), 12n,
-        rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) : U32), 6n, rx.pad(pad, 1n, ""))))
+      String.reverse(rx.pad(pad, 1n, rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) : U32), 6n,
+        rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) : U32), 12n, rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) : U32), 18n, out)))))
     case Con{+a, Con{+b, Con{+c, t}}}:
-      rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) + c : U32), 18n, rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) + c : U32), 12n,
-        rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) + c : U32), 6n, rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) + c : U32), 0n, rx.b64(url, pad, t)))))
+      rx.b64.go(url, pad, t, rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) + c : U32), 0n, rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) + c : U32), 6n,
+        rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) + c : U32), 12n, rx.c6(url, (U32.shln(a, 16n) + U32.shln(b, 8n) + c : U32), 18n, out)))))
+
+# bytes in base 64: url, the URL-safe alphabet; pad, "=" to a multiple of 4
+def rx.b64(+url: Bool, +pad: Bool, bs: List<&2, U32>) -> String:
+  rx.b64.go(url, pad, bs, "")
 
 def rx.val.at(up: Bool, lo: Bool, dg: Bool, s62: Bool, s63: Bool, +c: U32) -> U32:
   match up lo dg s62 s63:

@@ -5,6 +5,11 @@ Bytes (0..255) and the text naming them: hex (lower case), base 64 (RFC
 inverse of encoding: `probe/Radix.bend` checks the round trip on every byte
 and on every tail length, and RFC 4648's examples: "radix ok".
 
+The encoders (`rx.hex`, `rx.b64`) are loops, so a page can run them in a
+browser on a phone's small stack: the probe's `report()` encodes 300 000
+bytes both ways as JavaScript on a 256 KB stack ("long ok"). The decoders
+recurse once per 3 bytes, so keep what they read short in a browser.
+
 ## This repository
 
 Written for mugen-app (mugen's chat in a browser) as part of its Bend
@@ -18,6 +23,7 @@ and import it: `import ../bend-radix/Radix.bend as X`. In a Nix build, copy the 
 source (or its `packages.default`) there.
 
 **Checks** (`nix flake check`, with the pinned Bend 2.0.39):
-`bend FILE.bend --check-only` on each module.
+`bend FILE.bend --check-only` on each module; the probe natively, then
+its long encodings as JavaScript on a 256 KB stack.
 
 **License**: MIT (`LICENSE`).

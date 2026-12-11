@@ -50,6 +50,23 @@ def rp.utf(s: String) -> List<&2, U32>:
 def rp.rfc(s: String, +want: String) -> Bool:
   String.eq(R.rx.b64(False{}, True{}, rp.utf(s)), want)
 
+# n bytes counting 0..255 over and over, as a loop
+def rp.many(+n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
+  match n:
+    case 0n:
+      acc
+    case 1n+p:
+      rp.many(p, U32.and(U32.from_nat(p), 255) <> acc)
+
+# the encoders on 300 000 bytes, by length (2 digits a byte; 4 characters
+# each 3): a page runs them in a browser, on a phone's small stack
+def rp.long() -> Bool:
+  U32.is_eq(U32.from_nat(String.length(R.rx.hex(rp.many(300000n, [])))), 600000)
+    && U32.is_eq(U32.from_nat(String.length(R.rx.b64(False{}, True{}, rp.many(300000n, [])))), 400000)
+
+def report() -> String:
+  Bool.pick(String, rp.long(), "long ok", "long WRONG")
+
 def main() -> String:
   Bool.pick(String, rp.all(rp.bytes(255n, [])) && rp.round(rp.bytes(255n, []))
     && (rp.rfc("", "") && (rp.rfc("f", "Zg==") && (rp.rfc("fo", "Zm8=") && (rp.rfc("foo", "Zm9v") && (rp.rfc("foob", "Zm9vYg==")
